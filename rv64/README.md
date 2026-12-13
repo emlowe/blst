@@ -125,9 +125,48 @@ better next step. Not attempted.
 ## chia_rs
 
 `rv64/chia_rs/setup.sh` patches a chia_rs checkout to use this tree and adds a
-block-validation benchmark that runs mainnet block generators with and without
-the aggregate-signature check. `rv64/chia_rs/bench.sh stock c64 asm` builds,
-tests and benchmarks each variant.
+block-validation benchmark. `rv64/chia_rs/bench.sh stock c64 asm` then builds
+chia_rs against each variant, runs the `chia-bls` tests and the benchmarks.
+
+Measured with chia_rs at ac483b36 (0.56.1), Rust 1.92, one core. The
+`chia-bls` test suite passes 90 of 90 in all three modes.
+
+| `chia-bls` benchmark | stock | c64 | asm | stock / asm |
+|---|---|---|---|---|
+| verify | 79.16 ms | 25.72 ms | 10.85 ms | 7.3x |
+| sign | 29.72 ms | 8.97 ms | 3.99 ms | 7.4x |
+| aggregate verify, 1000 signatures | 27.83 s | 8.54 s | 3.60 s | 7.7x |
+| aggregate verify, 1000 cached pairings | 199.2 ms | 66.4 ms | 26.9 ms | 7.4x |
+| parse signature | 5.31 ms | 1.55 ms | 0.66 ms | 8.1x |
+| parse public key | 3.55 ms | 1.00 ms | 0.40 ms | 8.8x |
+
+Block validation runs mainnet block generators from chia_rs's
+`generator-tests` through `run_block_generator2` with the aggregate-signature
+check on and no BLS cache:
+
+| Block | Signatures | stock | c64 | asm | stock / asm |
+|---|---|---|---|---|---|
+| 834752 | 6 | 301 ms | 124 ms | 78 ms | 3.9x |
+| 225758 | 10 | 438 ms | 162 ms | 91 ms | 4.8x |
+| 4671894 | 532 | 20.94 s | 7.96 s | 4.71 s | 4.4x |
+| 1ee588dc | 514 | 18.39 s | 5.85 s | 2.71 s | 6.8x |
+| 6fe59b24 | 476 | 17.12 s | 5.51 s | 2.60 s | 6.6x |
+| b45268ac | 492 | 17.62 s | 5.62 s | 2.61 s | 6.7x |
+| c2a8df0d | 583 | 20.85 s | 6.64 s | 3.08 s | 6.8x |
+| e5002df2 | 487 | 17.47 s | 5.59 s | 2.62 s | 6.7x |
+
+The same generators with the signature check off take 2.2 to 2.6 s (stock),
+about 1.0 s (c64) and about 0.7 s (asm) for the 500-signature blocks. That
+part depends on blst too, because every public key in an AGG_SIG condition is
+decompressed and subgroup-checked; what is left for CLVM itself is roughly
+0.46 s. So BLS is about 97% of validating such a block with stock blst and
+still about 83% with the assembly.
+
+Caveats: the test files carry no block signature, so the benchmark verifies
+against a well-formed signature over something else. The verifier does all the
+same work and fails only at the final comparison. A node also caches pairings
+for transactions it has already seen in the mempool and validates on several
+cores, so these are worst-case single-core figures, not sync speed.
 
 ## Found along the way
 
