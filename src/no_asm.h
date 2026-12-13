@@ -28,6 +28,15 @@ typedef unsigned __int128 llimb_t;
 # endif
 #endif
 
+#ifdef __BLST_RV64_ASM__
+/*
+ * mul_mont_384, sqr_mont_384, mul_mont_sparse_256 and sqr_mont_sparse_256
+ * are provided by rv64/rv64-asm.S; route the internal callers there too.
+ */
+# define mul_mont_n(ret, a, b, p, n0, n) \
+    ((n)==NLIMBS(384) ? mul_mont_384(ret, a, b, p, n0) \
+                      : mul_mont_sparse_256(ret, a, b, p, n0))
+#else
 static void mul_mont_n(limb_t ret[], const limb_t a[], const limb_t b[],
                        const limb_t p[], limb_t n0, size_t n)
 {
@@ -102,7 +111,12 @@ MUL_MONT_IMPL(256)
 #undef mul_mont_256
 #undef sqr_mont_256
 MUL_MONT_IMPL(384)
+#endif
 
+#ifdef __BLST_RV64_ASM__
+# define add_mod_n(ret, a, b, p, n) \
+    ((n)==NLIMBS(384) ? add_mod_384(ret, a, b, p) : add_mod_256(ret, a, b, p))
+#else
 static void add_mod_n(limb_t ret[], const limb_t a[], const limb_t b[],
                       const limb_t p[], size_t n)
 {
@@ -137,7 +151,12 @@ inline void add_mod_##bits(vec##bits ret, const vec##bits a, \
 
 ADD_MOD_IMPL(256)
 ADD_MOD_IMPL(384)
+#endif
 
+#ifdef __BLST_RV64_ASM__
+# define sub_mod_n(ret, a, b, p, n) \
+    ((n)==NLIMBS(384) ? sub_mod_384(ret, a, b, p) : sub_mod_256(ret, a, b, p))
+#else
 static void sub_mod_n(limb_t ret[], const limb_t a[], const limb_t b[],
                       const limb_t p[], size_t n)
 {
@@ -169,7 +188,9 @@ inline void sub_mod_##bits(vec##bits ret, const vec##bits a, \
 
 SUB_MOD_IMPL(256)
 SUB_MOD_IMPL(384)
+#endif
 
+#ifndef __BLST_RV64_ASM__
 static void mul_by_3_mod_n(limb_t ret[], const limb_t a[], const limb_t p[],
                            size_t n)
 {
@@ -222,7 +243,18 @@ inline void mul_by_3_mod_##bits(vec##bits ret, const vec##bits a, \
 
 MUL_BY_3_MOD_IMPL(256)
 MUL_BY_3_MOD_IMPL(384)
+#endif
 
+#ifdef __BLST_RV64_ASM__
+static void lshift_mod_n(limb_t ret[], const limb_t a[], size_t count,
+                         const limb_t p[], size_t n)
+{
+    while (count--) {
+        add_mod_n(ret, a, a, p, n);
+        a = ret;
+    }
+}
+#else
 static void lshift_mod_n(limb_t ret[], const limb_t a[], size_t count,
                          const limb_t p[], size_t n)
 {
@@ -255,6 +287,8 @@ static void lshift_mod_n(limb_t ret[], const limb_t a[], size_t count,
     }
 }
 
+#endif
+
 #define LSHIFT_MOD_IMPL(bits) \
 inline void lshift_mod_##bits(vec##bits ret, const vec##bits a, size_t count, \
                               const vec##bits p) \
@@ -263,6 +297,7 @@ inline void lshift_mod_##bits(vec##bits ret, const vec##bits a, size_t count, \
 LSHIFT_MOD_IMPL(256)
 LSHIFT_MOD_IMPL(384)
 
+#ifndef __BLST_RV64_ASM__
 static void cneg_mod_n(limb_t ret[], const limb_t a[], bool_t flag,
                        const limb_t p[], size_t n)
 {
@@ -291,6 +326,7 @@ inline void cneg_mod_##bits(vec##bits ret, const vec##bits a, bool_t flag, \
 
 CNEG_MOD_IMPL(256)
 CNEG_MOD_IMPL(384)
+#endif
 
 static limb_t check_mod_n(const byte a[], const limb_t p[], size_t n)
 {
@@ -364,6 +400,10 @@ inline limb_t sub_n_check_mod_##bits(pow##bits ret, const pow##bits a, \
 
 SUB_N_CHECK_MOD_IMPL(256)
 
+#ifdef __BLST_RV64_ASM__
+# define from_mont_n(ret, a, p, n0, n) \
+    ((n)==NLIMBS(384) ? from_mont_384(ret, a, p, n0) : from_mont_256(ret, a, p, n0))
+#else
 static void from_mont_n(limb_t ret[], const limb_t a[],
                         const limb_t p[], limb_t n0, size_t n)
 {
@@ -406,7 +446,9 @@ inline void from_mont_##bits(vec##bits ret, const vec##bits a, \
 
 FROM_MONT_IMPL(256)
 FROM_MONT_IMPL(384)
+#endif
 
+#ifndef __BLST_RV64_ASM__
 static void redc_mont_n(limb_t ret[], const limb_t a[],
                         const limb_t p[], limb_t n0, size_t n)
 {
@@ -455,6 +497,7 @@ inline void redc_mont_##bits(vec##bits ret, const vec##bits2 a, \
 
 REDC_MONT_IMPL(256, 512)
 REDC_MONT_IMPL(384, 768)
+#endif
 
 static void rshift_mod_n(limb_t ret[], const limb_t a[], size_t count,
                          const limb_t p[], size_t n)
@@ -565,6 +608,10 @@ inline limb_t sgn0_pty_mont_384x(const vec384x a, const vec384 p, limb_t n0)
     return sgn0_pty_mod_384x(tmp, p);
 }
 
+#ifdef __BLST_RV64_LAZY384X__
+/* Karatsuba with lazy reduction, see vect.c */
+# define mul_mont_384x mul_mont_384x
+#else
 void mul_mont_384x(vec384x ret, const vec384x a, const vec384x b,
                           const vec384 p, limb_t n0)
 {
@@ -579,7 +626,11 @@ void mul_mont_384x(vec384x ret, const vec384x a, const vec384x b,
     sub_mod_n(ret[1], bb, aa, p, NLIMBS(384));
     sub_mod_n(ret[1], ret[1], cc, p, NLIMBS(384));
 }
+#endif
 
+#ifdef __BLST_RV64_ASM__
+# define mul_mont_nonred_n(ret, a, b, p, n0, n) sqr_mont_384(ret, a, p, n0)
+#else
 /*
  * mul_mont_n without final conditional subtraction, which implies
  * that modulus is one bit short, which in turn means that there are
@@ -625,6 +676,8 @@ static void mul_mont_nonred_n(limb_t ret[], const limb_t a[], const limb_t b[],
 
     vec_copy(ret, tmp, sizeof(tmp)-sizeof(limb_t));
 }
+
+#endif
 
 void sqr_n_mul_mont_383(vec384 ret, const vec384 a, size_t count,
                         const vec384 p, limb_t n0, const vec384 b)
@@ -1149,7 +1202,9 @@ inline limb_t quot_rem_64(limb_t *div_rem, const limb_t *divisor,
 /*
  * Unlock reference implementations in vect.c
  */
-#define mul_by_8_mod_384 mul_by_8_mod_384
+#ifndef __BLST_RV64_ASM__
+# define mul_by_8_mod_384 mul_by_8_mod_384
+#endif
 #define mul_by_8_mod_384x mul_by_8_mod_384x
 #define mul_by_3_mod_384x mul_by_3_mod_384x
 #define mul_by_1_plus_i_mod_384x mul_by_1_plus_i_mod_384x

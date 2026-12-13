@@ -156,6 +156,30 @@ fn main() {
         );
     } else {
         cc.define("__BLST_NO_ASM__", None);
+        // RV64 experiment. BLST_RV64_MODE selects what gets built:
+        //   stock - 32-bit limbs in C, what released blst does on riscv64
+        //   c64   - 64-bit limbs in C (supranational/blst#109)
+        //   asm   - 64-bit limbs plus rv64/rv64-asm.S (default)
+        if target_arch.eq("riscv64") {
+            println!("cargo:rerun-if-env-changed=BLST_RV64_MODE");
+            let mode =
+                env::var("BLST_RV64_MODE").unwrap_or_else(|_| "asm".into());
+            match mode.as_str() {
+                "stock" => {
+                    cc.define("__BLST_LIMB32__", None);
+                }
+                "c64" => {}
+                "asm" => {
+                    let rv64_dir = blst_base_dir.join("rv64");
+                    println!("cargo:rerun-if-changed={}", rv64_dir.display());
+                    cc.define("__BLST_RV64_ASM__", None);
+                    cc.define("__BLST_RV64_FP2X2__", None);
+                    file_vec.push(rv64_dir.join("rv64-asm.S"));
+                }
+                _ => panic!("unknown BLST_RV64_MODE '{}'", mode),
+            }
+            println!("cargo:warning=blst: riscv64 build mode '{}'", mode);
+        }
     }
     match (cfg!(feature = "portable"), cfg!(feature = "force-adx")) {
         (true, false) => {

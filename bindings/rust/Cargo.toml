@@ -17,6 +17,7 @@ include = [
     "/blst/src/*.c",
     "/blst/src/*.h*",
     "/blst/build/**",
+    "/blst/rv64/rv64-asm.S",
     "/blst/bindings/blst.h",
     "/blst/bindings/blst_aux.h",
     "/blst/bindings/blst.hpp",

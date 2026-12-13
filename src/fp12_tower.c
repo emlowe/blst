@@ -15,7 +15,7 @@
 static inline void mul_by_u_plus_1_fp2(vec384x ret, const vec384x a)
 {   mul_by_1_plus_i_mod_384x(ret, a, BLS12_381_P);   }
 
-#if 1 && !defined(__BLST_NO_ASM__)
+#if 1 && (!defined(__BLST_NO_ASM__) || defined(__BLST_RV64_FP2X2__))
 #define __FP2x2__
 /*
  * Fp2x2 is a "widened" version of Fp2, which allows to consolidate
@@ -53,7 +53,7 @@ static inline void redc_fp2x2(vec384x ret, const vec768x a)
 
 static void mul_fp2x2(vec768x ret, const vec384x a, const vec384x b)
 {
-#if 1
+#if !defined(__BLST_RV64_FP2X2__)
     mul_382x(ret, a, b, BLS12_381_P);   /* +~6% in Miller loop */
 #else
     union { vec384 x[2]; vec768 x2; } t;
@@ -74,7 +74,7 @@ static void mul_fp2x2(vec768x ret, const vec384x a, const vec384x b)
 
 static void sqr_fp2x2(vec768x ret, const vec384x a)
 {
-#if 1
+#if !defined(__BLST_RV64_FP2X2__)
     sqr_382x(ret, a, BLS12_381_P);      /* +~5% in final exponentiation */
 #else
     vec384 t0, t1;
